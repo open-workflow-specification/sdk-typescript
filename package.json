@@ -1,8 +1,8 @@
 {
   "name": "@openworkflowspec/sdk",
-  "version": "1.0.3-alpha8",
-  "schemaVersion": "1.0.3",
-  "supportedDslVersions": ">=1.0.0-0 <=1.0.3",
+  "version": "1.1.0-alpha2",
+  "schemaVersion": "1.1.0",
+  "supportedDslVersions": ">=1.0.0-0 <=1.1.0",
   "description": "Typescript SDK for Open Workflow Specification",
   "type": "commonjs",
   "main": "./index.cjs",
@@ -92,13 +92,13 @@
     "husky": "^9.1.7",
     "json-schema-to-typescript": "^15.0.4",
     "lint-staged": "^17.0.2",
-    "oxfmt": "^0.63.0",
+    "oxfmt": "^0.76.0",
     "oxlint": "^1.80.0",
     "publint": "^0.3.24",
     "rimraf": "^6.0.1",
     "ts-inference-check": "^0.3.0",
     "ts-morph": "^28.0.0",
-    "tsdown": "^0.22.7",
+    "tsdown": "^0.23.4",
     "tsx": "^4.23.12",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^4.1.0",
@@ -123,5 +123,10 @@
   },
   "allowScripts": {
     "esbuild@0.28.1": true
+  },
+  "overrides": {
+    "@ts-morph/common": {
+      "minimatch": "^11.0.1"
+    }
   }
 }

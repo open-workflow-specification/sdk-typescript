@@ -15,7 +15,7 @@ import {
   WaitTask,
   Workflow,
 } from './generated/definitions/specification';
-import { appendJsonPointerSegment } from './utils';
+import { appendJsonPointerSegment, isObject } from './utils';
 
 const entrySuffix = '-entry-node';
 const exitSuffix = '-exit-node';
@@ -27,6 +27,8 @@ const doReference = '/do';
 const catchReference = '/catch';
 const branchReference = '/fork/branches';
 const tryReference = '/try';
+const foreachTaskListPath = ['foreach', 'do'];
+const subscriptionTaskListPath = ['with', 'subscription', 'foreach', 'do'];
 
 /**
  * Enumeration of possible node types in a graph.
@@ -487,11 +489,58 @@ function buildGenericTaskNode(task: Task, type: GraphNodeType, context: TaskCont
  * Builds a graph node for the provided call task
  * @param task The task to build the graph node for
  * @param context The context to build the graph node for
- * @returns A graph node for the provided task
+ * @returns A graph node for the provided task, or a graph when it holds a nested task list
  */
-function buildCallTaskNode(task: CallTask, context: TaskContext): GraphNode {
-  const node = buildGenericTaskNode(task, GraphNodeType.Call, context);
-  return node;
+function buildCallTaskNode(task: CallTask, context: TaskContext): GraphNode | Graph {
+  // Only an AsyncAPI call's `with` can hold `subscription.foreach`; a function call's `with`
+  // is free-form and may contain the same keys.
+  if (task.call !== 'asyncapi') return buildGenericTaskNode(task, GraphNodeType.Call, context);
+  return buildNestedTaskListNode(task, GraphNodeType.Call, subscriptionTaskListPath, context);
+}
+
+/**
+ * Gets the value at the provided path within a task
+ * @param task The task to read
+ * @param path The property names leading to the value
+ * @returns The value, or undefined if any property along the path is missing
+ */
+function getTaskValue(task: Task, path: string[]): unknown {
+  return path.reduce<unknown>(
+    (value, key) => (isObject(value) ? (value as Record<string, unknown>)[key] : undefined),
+    task,
+  );
+}
+
+/**
+ * Builds a graph for a task holding a task list below its own properties (e.g. `foreach.do`),
+ * or a plain node when that list is missing or empty
+ * @param task The task to build the graph for
+ * @param type The type of the node
+ * @param taskListPath The property names leading from the task to its task list
+ * @param context The context to build the graph for
+ * @returns A graph containing the nested tasks, or a node when there are none
+ */
+function buildNestedTaskListNode(
+  task: Task,
+  type: GraphNodeType,
+  taskListPath: string[],
+  context: TaskContext,
+): GraphNode | Graph {
+  const taskList = getTaskValue(task, taskListPath);
+  if (!Array.isArray(taskList) || !taskList.length) return buildGenericTaskNode(task, type, context);
+  const subgraph: Graph = initGraph(type, context.taskId, task, context.taskName, context.graph, context.taskReference);
+  const nestedContext: TaskContext = {
+    ...context,
+    graph: subgraph,
+    taskListId: taskListPath.reduce(appendJsonPointerSegment, context.taskId),
+    taskListReference: taskListPath.reduce(appendJsonPointerSegment, context.taskReference),
+    taskList: mapTasks(taskList as TaskItem[]),
+    taskName: undefined,
+  };
+  if (!subgraph.entryNode) throw new Error(`Missing 'entryNode' on graph id '${subgraph.id}'`);
+  buildTransitions(subgraph.entryNode, nestedContext);
+  buildTransitions(subgraph, context);
+  return subgraph;
 }
 
 /**
@@ -616,11 +665,10 @@ function buildForkTaskNode(task: ForkTask, context: TaskContext): Graph {
  * Builds a graph node for the provided listen task
  * @param task The task to build the graph node for
  * @param context The context to build the graph node for
- * @returns A graph node for the provided task
+ * @returns A graph node for the provided task, or a graph when it holds a nested task list
  */
-function buildListenTaskNode(task: ListenTask, context: TaskContext): GraphNode {
-  const node = buildGenericTaskNode(task, GraphNodeType.Listen, context);
-  return node;
+function buildListenTaskNode(task: ListenTask, context: TaskContext): GraphNode | Graph {
+  return buildNestedTaskListNode(task, GraphNodeType.Listen, foreachTaskListPath, context);
 }
 
 /**
@@ -713,6 +761,7 @@ function buildTryCatchTaskNode(task: TryTask, context: TaskContext): Graph {
   };
   if (!trySubgraph.entryNode) throw new Error(`Missing 'entryNode' on graph id '${trySubgraph.id}'`);
   buildTransitions(trySubgraph.entryNode, tryContext);
+  const catchThen = task.catch?.then;
   if (!task.catch?.do?.length) {
     const catchNode: GraphNode = {
       task,
@@ -725,7 +774,11 @@ function buildTryCatchTaskNode(task: TryTask, context: TaskContext): Graph {
     if (!trySubgraph.exitNode) throw new Error(`Missing 'exitNode' on graph id '${trySubgraph.id}'`);
     if (!containerSubgraph.exitNode) throw new Error(`Missing 'exitNode' on graph id '${containerSubgraph.id}'`);
     buildEdge(containerSubgraph, context.knownEdges, trySubgraph.exitNode, catchNode);
-    buildEdge(containerSubgraph, context.knownEdges, catchNode, containerSubgraph.exitNode);
+    if (catchThen) {
+      buildCatchThenTransition(catchNode, catchThen, trySubgraph, containerSubgraph, context);
+    } else {
+      buildEdge(containerSubgraph, context.knownEdges, catchNode, containerSubgraph.exitNode);
+    }
   } else {
     const catchSubgraph: Graph = initGraph(
       GraphNodeType.Catch,
@@ -748,10 +801,37 @@ function buildTryCatchTaskNode(task: TryTask, context: TaskContext): Graph {
     buildTransitions(catchSubgraph.entryNode, catchContext);
     if (!catchSubgraph.exitNode) throw new Error(`Missing 'exitNode' on graph id '${catchSubgraph.exitNode}'`);
     if (!containerSubgraph.exitNode) throw new Error(`Missing 'exitNode' on graph id '${containerSubgraph.exitNode}'`);
-    buildEdge(containerSubgraph, context.knownEdges, catchSubgraph.exitNode, containerSubgraph.exitNode);
+    if (catchThen) {
+      buildCatchThenTransition(catchSubgraph, catchThen, trySubgraph, containerSubgraph, context);
+    } else {
+      buildEdge(containerSubgraph, context.knownEdges, catchSubgraph.exitNode, containerSubgraph.exitNode);
+    }
   }
   buildTransitions(containerSubgraph, context);
   return containerSubgraph;
+}
+
+/**
+ * Routes the error path of a try/catch task to its `catch.then` flow directive.
+ * When set, `catch.then` overrides the try task's own `then` for the error path, so the catch no longer
+ * leads to the container exit. The success path is kept by linking the try exit to the container exit.
+ * @param catchElement The catch node, or the catch subgraph when `catch.do` is set
+ * @param catchThen The `catch.then` flow directive
+ * @param trySubgraph The try subgraph
+ * @param containerSubgraph The try/catch container subgraph
+ * @param context The context of the try/catch task
+ */
+function buildCatchThenTransition(
+  catchElement: GraphNode | Graph,
+  catchThen: string,
+  trySubgraph: Graph,
+  containerSubgraph: Graph,
+  context: TaskContext,
+) {
+  if (!trySubgraph.exitNode) throw new Error(`Missing 'exitNode' on graph id '${trySubgraph.id}'`);
+  if (!containerSubgraph.exitNode) throw new Error(`Missing 'exitNode' on graph id '${containerSubgraph.id}'`);
+  buildEdge(containerSubgraph, context.knownEdges, trySubgraph.exitNode, containerSubgraph.exitNode);
+  buildTransition(catchElement, getNextTask(context.taskList, context.taskName, catchThen), context);
 }
 
 /**

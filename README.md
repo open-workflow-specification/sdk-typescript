@@ -1,4 +1,5 @@
 ![Node CI](https://github.com/open-workflow-specification/sdk-typescript/workflows/Node%20CI/badge.svg) [![Gitpod ready-to-code](https://img.shields.io/badge/Gitpod-ready--to--code-blue?logo=gitpod)](https://gitpod.io/#https://github.com/open-workflow-specification/sdk-typescript)
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fopen-workflow-specification%2Fsdk-typescript.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fopen-workflow-specification%2Fsdk-typescript?ref=badge_shield)
 
 - [Open Workflow Specification - TypeScript SDK](#open-workflow-specification---typescript-sdk)
   - [Status](#status)
@@ -38,8 +39,11 @@ The npm [`@openworkflowspec/sdk`](https://www.npmjs.com/package/@openworkflowspe
 
 |                              Latest Releases                              |                      Conformance to Spec Version                       |
 | :-----------------------------------------------------------------------: | :--------------------------------------------------------------------: |
+| [v1.1.\*](https://github.com/open-workflow-specification/sdk-typescript/releases/) | [v1.1.\*](https://github.com/open-workflow-specification/specification/tree/v1.1.0) |
 | [v1.0.\*](https://github.com/open-workflow-specification/sdk-typescript/releases/) |     [v1.0.\*](https://github.com/open-workflow-specification/specification)      |
 | [v0.8.4](https://github.com/open-workflow-specification/sdk-typescript/releases/)  | [v0.8](https://github.com/open-workflow-specification/specification/tree/0.8.x) |
+
+Upgrading from `1.0.x`? See the [migration guide](./MIGRATION.md).
 
 The repository is currently developed and validated on Node.js `22+`.
 
@@ -113,7 +117,7 @@ import { Classes } from '@openworkflowspec/sdk';
 // const text = await fetch('https://myserver.com/my-workflow-definition.json');
 const text = `
 document:
-  dsl: 1.0.3
+  dsl: 1.1.0
   name: test
   version: 1.0.0
   namespace: default
@@ -144,7 +148,7 @@ import { Classes, Specification, validate } from '@openworkflowspec/sdk';
 // Simply cast an object:
 const workflow = {
   document: {
-    dsl: '1.0.3',
+    dsl: '1.1.0',
     name: 'test',
     version: '1.0.0',
     namespace: 'default',
@@ -180,7 +184,7 @@ import { Classes, validate } from '@openworkflowspec/sdk';
 // Simply use the constructor
 const workflow = new Classes.Workflow({
   document: {
-    dsl: '1.0.3',
+    dsl: '1.1.0',
     name: 'test',
     version: '1.0.0',
     namespace: 'default',
@@ -223,7 +227,7 @@ You can use the fluent API to build a validated and normalized workflow definiti
 import { documentBuilder, setTaskBuilder, taskListBuilder, workflowBuilder } from '@openworkflowspec/sdk';
 
 const workflow = workflowBuilder(/*workflowObject*/)
-  .document(documentBuilder().dsl('1.0.3').name('test').version('1.0.0').namespace('default').build())
+  .document(documentBuilder().dsl('1.1.0').name('test').version('1.0.0').namespace('default').build())
   .do(
     taskListBuilder()
       .push({
@@ -321,7 +325,7 @@ import { buildGraph } from '@openworkflowspec/sdk';
 
 const workflow = {
   document: {
-    dsl: '1.0.3',
+    dsl: '1.1.0',
     name: 'using-plain-object',
     version: '1.0.0',
     namespace: 'default',
@@ -408,7 +412,7 @@ import { convertToMermaidCode, MermaidDiagram } from '@openworkflowspec/sdk';
 
 const workflow = {
   document: {
-    dsl: '1.0.3',
+    dsl: '1.1.0',
     name: 'using-plain-object',
     version: '1.0.0',
     namespace: 'default',
@@ -486,3 +490,7 @@ npm run codegen
 ```
 
 If you're interested in contributing, the [contributing guide](/CONTRIBUTING.md) and [tooling architecture](/tools/README.md) are the best places to start.
+
+
+## License
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fopen-workflow-specification%2Fsdk-typescript.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Fopen-workflow-specification%2Fsdk-typescript?ref=badge_large)
